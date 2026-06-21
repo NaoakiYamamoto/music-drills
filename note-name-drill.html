@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>おとのなまえドリル – ドレミ × CDEFGAB</title>
+<style>
+:root{
+  --ink:#16131f; --panel:#221d31; --panel2:#2c2640;
+  --cream:#f5efe2; --gold:#e8b34b; --teal:#5fd4c0; --rose:#e86f8a; --dim:#8d85a3;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{
+  background:var(--ink);color:var(--cream);
+  font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
+  display:flex;justify-content:center;min-height:100vh;
+}
+.app{width:100%;max-width:430px;padding:16px 14px 24px;display:flex;flex-direction:column;gap:12px}
+
+header{display:flex;justify-content:space-between;align-items:baseline}
+h1{font-size:18px;font-weight:800;letter-spacing:.04em}
+h1 span{color:var(--gold)}
+.stats{font-size:13px;color:var(--dim)}
+.stats b{color:var(--cream)}
+
+.tabs{display:flex;gap:8px}
+.tab{flex:1;background:var(--panel);color:var(--dim);border-radius:12px;padding:10px 2px;
+  font-size:12.5px;font-weight:700;border:2px solid transparent;cursor:pointer;font-family:inherit}
+.tab.on{color:var(--gold);border-color:var(--gold);background:var(--panel2)}
+
+/* cheat sheet strip */
+.sheet{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;
+  background:var(--panel);border-radius:14px;padding:10px 6px;transition:opacity .2s,filter .2s}
+.sheet.hide{opacity:.08;filter:blur(3px);pointer-events:none}
+.cell{display:flex;flex-direction:column;align-items:center;gap:1px;
+  background:var(--panel2);border-radius:8px;padding:6px 0;cursor:pointer}
+.cell .en{font-weight:800;font-size:13px;color:var(--gold)}
+.cell .jp{font-size:11px;color:var(--cream)}
+.cell .yo{font-size:9px;color:var(--dim)}
+
+.sheet-toggle{text-align:center;font-size:12px;color:var(--teal);
+  text-decoration:underline;cursor:pointer;padding:2px}
+
+.bar{height:6px;background:var(--panel);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--teal),var(--gold));
+  border-radius:4px;transition:width .3s}
+
+.stage{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 0 6px}
+.q{font-size:13px;color:var(--dim)}
+.target{font-size:48px;font-weight:800;color:var(--cream);line-height:1.1}
+.target.jpfont{font-family:"Hiragino Kaku Gothic ProN",sans-serif}
+.yomi{font-size:13px;color:var(--rose);min-height:16px}
+
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.key{padding:16px 2px;border-radius:12px;background:var(--panel);color:var(--cream);
+  border:2px solid var(--panel2);font-size:16px;font-weight:700;cursor:pointer;font-family:inherit}
+.key.jpk{font-family:"Hiragino Kaku Gothic ProN",sans-serif}
+.key.correct{background:rgba(95,212,192,.25);border-color:var(--teal);color:var(--teal)}
+.key.wrong{background:rgba(232,111,138,.2);border-color:var(--rose);color:var(--rose)}
+.key:disabled{opacity:.55}
+
+.fb{min-height:20px;text-align:center;font-size:13px;color:var(--cream)}
+.fb b{color:var(--gold)}
+
+footer{font-size:11px;color:var(--dim);line-height:1.6;text-align:center;padding-top:6px}
+footer b{color:var(--gold)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>おとのなまえ<span>ドリル</span></h1>
+    <div class="stats">🔥 <b id="streak">0</b> ⭐ <b id="score">0</b></div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab on" data-m="e2j">C → ドレミ</button>
+    <button class="tab" data-m="j2e">ドレミ → C</button>
+    <button class="tab" data-m="yomi">よみかた</button>
+  </div>
+
+  <div class="sheet" id="sheet"></div>
+  <div class="sheet-toggle" id="sheetToggle">対応表をかくす(腕だめし)</div>
+
+  <div class="bar"><i id="bar"></i></div>
+
+  <div class="stage">
+    <div class="q" id="q"></div>
+    <div class="target" id="target"></div>
+    <div class="yomi" id="yomiHint"></div>
+  </div>
+
+  <div class="pad" id="pad"></div>
+  <div class="fb" id="fb"></div>
+
+  <footer>おぼえ方: <b>ド=C</b> から ABC順にすすむよ(C D E F G A B)。<br>AはCじゃなくて「ラ」から始まるのが歴史のなごり。</footer>
+</div>
+
+<script>
+const NOTES=[
+  {jp:"ド",en:"C",yomi:"シー",f:261.63},
+  {jp:"レ",en:"D",yomi:"ディー",f:293.66},
+  {jp:"ミ",en:"E",yomi:"イー",f:329.63},
+  {jp:"ファ",en:"F",yomi:"エフ",f:349.23},
+  {jp:"ソ",en:"G",yomi:"ジー",f:392.00},
+  {jp:"ラ",en:"A",yomi:"エー",f:440.00},
+  {jp:"シ",en:"B",yomi:"ビー",f:493.88},
+];
+
+let ctx;
+function beep(f,dur=0.5){
+  if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
+  if(ctx.state==="suspended")ctx.resume();
+  const t=ctx.currentTime+0.02,o=ctx.createOscillator(),g=ctx.createGain();
+  o.type="triangle";o.frequency.value=f;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.2,t+0.02);
+  g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+dur);
+}
+
+const $=id=>document.getElementById(id);
+let mode="e2j",score=0,streak=0,cur=null,answered=false;
+
+// cheat sheet
+const sheet=$("sheet");
+NOTES.forEach(n=>{
+  const d=document.createElement("div");d.className="cell";
+  d.innerHTML=`<div class="en">${n.en}</div><div class="jp">${n.jp}</div><div class="yo">${n.yomi}</div>`;
+  d.onclick=()=>beep(n.f);
+  sheet.appendChild(d);
+});
+$("sheetToggle").onclick=()=>{
+  sheet.classList.toggle("hide");
+  $("sheetToggle").textContent=sheet.classList.contains("hide")?"対応表をみる":"対応表をかくす(腕だめし)";
+};
+
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));
+  t.classList.add("on");mode=t.dataset.m;next();
+});
+
+function shuffle(a){return a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(p=>p[1]);}
+
+function next(){
+  answered=false;$("fb").textContent="";
+  cur=NOTES[Math.floor(Math.random()*NOTES.length)];
+  const pad=$("pad");pad.innerHTML="";
+  $("yomiHint").textContent="";
+
+  if(mode==="e2j"){
+    $("q").textContent="このおとは ドレミ でいうと？";
+    $("target").textContent=cur.en;$("target").classList.remove("jpfont");
+    shuffle([...NOTES]).forEach(n=>addKey(pad,n.jp,n,true));
+  }
+  if(mode==="j2e"){
+    $("q").textContent="このおとは えいご でいうと？";
+    $("target").textContent=cur.jp;$("target").classList.add("jpfont");
+    shuffle([...NOTES]).forEach(n=>addKey(pad,n.en,n,false));
+  }
+  if(mode==="yomi"){
+    $("q").textContent="この文字、なんてよむ？";
+    $("target").textContent=cur.en;$("target").classList.remove("jpfont");
+    shuffle([...NOTES]).forEach(n=>addKey(pad,n.yomi,n,true));
+  }
+}
+
+function addKey(pad,label,note,jpFont){
+  const b=document.createElement("button");
+  b.className="key"+(jpFont?" jpk":"");
+  b.textContent=label;
+  b.onclick=()=>answer(note,b);
+  pad.appendChild(b);
+}
+
+function answer(note,btn){
+  if(answered)return;answered=true;
+  [...$("pad").children].forEach(b=>b.disabled=true);
+  const ok=note.en===cur.en;
+  if(ok){
+    btn.classList.add("correct");
+    streak++;score+=10+streak;
+    $("fb").innerHTML=`🎉 せいかい！ <b>${cur.en}</b> = ${cur.jp}(${cur.yomi})`;
+    beep(cur.f);
+  }else{
+    btn.classList.add("wrong");streak=0;
+    $("fb").innerHTML=`正解は <b>${cur.en} = ${cur.jp}</b>(${cur.yomi})。音をきいておぼえよう`;
+    beep(cur.f);
+  }
+  $("score").textContent=score;$("streak").textContent=streak;
+  $("bar").style.width=Math.min(streak*10,100)+"%";
+  setTimeout(next,1400);
+}
+
+next();
+</script>
+</body>
+</html>

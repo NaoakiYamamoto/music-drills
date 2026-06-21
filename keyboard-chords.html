@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>けんばんでコード – C・F・G</title>
+<style>
+:root{
+  --ink:#16131f; --panel:#221d31; --panel2:#2c2640;
+  --cream:#f5efe2; --gold:#e8b34b; --teal:#5fd4c0; --rose:#e86f8a; --dim:#8d85a3;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{
+  background:var(--ink);color:var(--cream);
+  font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
+  display:flex;justify-content:center;min-height:100vh;
+}
+.app{width:100%;max-width:430px;padding:16px 14px 24px;display:flex;flex-direction:column;gap:12px}
+
+header{display:flex;justify-content:space-between;align-items:baseline}
+h1{font-size:18px;font-weight:800;letter-spacing:.04em}
+h1 span{color:var(--gold)}
+.stats{font-size:13px;color:var(--dim)}
+.stats b{color:var(--cream)}
+
+.tabs{display:flex;gap:8px}
+.tab{flex:1;background:var(--panel);color:var(--dim);border-radius:12px;padding:10px 2px;
+  font-size:12.5px;font-weight:700;border:2px solid transparent;cursor:pointer;font-family:inherit}
+.tab.on{color:var(--gold);border-color:var(--gold);background:var(--panel2)}
+
+.pickrow{display:flex;gap:8px}
+.pick{flex:1;padding:10px 2px;border-radius:12px;background:var(--panel);color:var(--cream);
+  border:2px solid var(--panel2);font-size:16px;font-weight:800;cursor:pointer;font-family:inherit}
+.pick.on{border-color:var(--gold);color:var(--gold);background:var(--panel2)}
+
+.slots{display:flex;gap:6px;justify-content:center}
+.slot{width:44px;height:44px;border-radius:10px;background:var(--panel);border:2px solid var(--panel2);
+  display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--dim)}
+.slot.now{border-color:var(--gold);color:var(--gold)}
+.slot.done{border-color:var(--teal);color:var(--teal)}
+
+.msgbox{text-align:center;padding:6px 0 0}
+.msg{font-size:20px;font-weight:800}
+.msg em{font-style:normal;color:var(--gold)}
+.sub{font-size:12.5px;color:var(--dim);margin-top:3px;min-height:16px}
+
+.piano{display:flex;gap:3px;background:var(--panel);border-radius:14px;padding:14px 8px;justify-content:center}
+.key{flex:1;max-width:38px;height:96px;border-radius:0 0 8px 8px;background:#fdf8ee;color:#333;
+  display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font-size:10px;font-weight:700;
+  cursor:pointer;transition:background .15s,transform .1s;border:1px solid #d8d0bd}
+.key:active{transform:translateY(2px)}
+.key.lit{background:var(--gold);color:#16131f}
+.key.good{background:var(--teal);color:#16131f}
+.key.bad{background:var(--rose);color:#16131f}
+
+.btnrow{display:flex;gap:8px}
+.btn{flex:1;padding:13px 2px;border-radius:12px;border:none;font-size:14px;font-weight:800;
+  cursor:pointer;font-family:inherit}
+.btn.hear{background:var(--panel2);color:var(--cream)}
+.btn.check{background:var(--gold);color:#16131f}
+.btn.next{background:var(--teal);color:#16131f}
+.hidden{display:none!important}
+
+footer{font-size:11px;color:var(--dim);line-height:1.6;text-align:center;padding-top:2px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>けんばんで<span>コード</span></h1>
+    <div class="stats">⭐ <b id="score">0</b></div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab on" data-m="learn">① おぼえる</button>
+    <button class="tab" data-m="quiz">② あてる</button>
+    <button class="tab" data-m="prog">③ ひく</button>
+  </div>
+
+  <div class="pickrow" id="pickrow">
+    <button class="pick on" data-c="C">C</button>
+    <button class="pick" data-c="F">F</button>
+    <button class="pick" data-c="G">G</button>
+  </div>
+
+  <div class="slots hidden" id="slots"></div>
+
+  <div class="msgbox">
+    <div class="msg" id="msg"></div>
+    <div class="sub" id="sub"></div>
+  </div>
+
+  <div class="piano" id="piano"></div>
+
+  <div class="btnrow">
+    <button class="btn hear hidden" id="hearBtn">🔊 もういちど</button>
+    <button class="btn check hidden" id="checkBtn">こたえあわせ</button>
+    <button class="btn next hidden" id="nextBtn">つぎへ →</button>
+  </div>
+
+  <footer id="foot"></footer>
+</div>
+
+<script>
+const KEYS=["c1","d1","e1","f1","g1","a1","b1","c2","d2","e2"];
+const FREQ={c1:261.63,d1:293.66,e1:329.63,f1:349.23,g1:392.00,a1:440.00,b1:493.88,c2:523.25,d2:587.33,e2:659.25};
+const LABEL={c1:"ド",d1:"レ",e1:"ミ",f1:"ファ",g1:"ソ",a1:"ラ",b1:"シ",c2:"ド",d2:"レ",e2:"ミ"};
+const CHORDS={
+  C:{keys:["c1","e1","g1"],jp:"ド・ミ・ソ",tip:"いちばん基本の形。白鍵を1つとばしで3つ押す"},
+  F:{keys:["f1","a1","c2"],jp:"ファ・ラ・ド",tip:"Cの形を右に3つずらしただけ"},
+  G:{keys:["g1","b1","d2"],jp:"ソ・シ・レ",tip:"Fの形をさらに右に2つずらす"},
+};
+const progSeq=["C","F","G","C"];
+
+const $=id=>document.getElementById(id);
+let ctx;
+function ensureCtx(){if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==="suspended")ctx.resume();}
+function tone(f,t,dur=0.6,vol=0.18){
+  const o=ctx.createOscillator(),g=ctx.createGain();
+  o.type="triangle";o.frequency.value=f;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+0.02);
+  g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+dur);
+}
+function chordSound(c,vol=0.18){
+  ensureCtx();const t=ctx.currentTime+0.02;
+  CHORDS[c].keys.forEach(k=>tone(FREQ[k],t,0.7,vol));
+}
+
+const piano=$("piano");
+const wkEls={};
+KEYS.forEach(k=>{
+  const d=document.createElement("div");d.className="key";d.textContent=LABEL[k];
+  d.onclick=()=>{
+    ensureCtx();tone(FREQ[k],ctx.currentTime+0.01,0.5,0.16);
+    if(mode==="quiz"||mode==="prog")togglePick(k,d);
+  };
+  piano.appendChild(d);wkEls[k]=d;
+});
+
+function clearKeys(){KEYS.forEach(k=>wkEls[k].classList.remove("lit","good","bad"));}
+function lightChord(c){clearKeys();CHORDS[c].keys.forEach(k=>wkEls[k].classList.add("lit"));}
+
+let mode="learn",selChord="C",score=0,quizTarget=null,picked=new Set(),progIdx=0;
+
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));
+  t.classList.add("on");mode=t.dataset.m;switchMode();
+});
+
+function switchMode(){
+  clearKeys();picked.clear();
+  $("pickrow").classList.toggle("hidden",mode!=="learn");
+  $("slots").classList.toggle("hidden",mode!=="prog");
+  $("hearBtn").classList.toggle("hidden",mode==="learn");
+  $("checkBtn").classList.add("hidden");
+  $("nextBtn").classList.add("hidden");
+  if(mode==="learn"){
+    selectChord(selChord);
+    $("foot").innerHTML="コードは「1つとばし」で3つの音を押すのが基本。<br>C・F・Gの形のつながりに注目してみよう。";
+  }
+  if(mode==="quiz"){ newQuiz(); $("foot").textContent="鍵盤を3つタップしてから「こたえあわせ」を押そう。"; }
+  if(mode==="prog"){ startProg(); $("foot").textContent="C→F→G→C はいちばん基本の進行。順番にひいてみよう。"; }
+}
+
+document.querySelectorAll(".pick").forEach(p=>p.onclick=()=>selectChord(p.dataset.c));
+function selectChord(c){
+  selChord=c;
+  document.querySelectorAll(".pick").forEach(p=>p.classList.toggle("on",p.dataset.c===c));
+  lightChord(c);
+  $("msg").innerHTML=`<em>${c}</em> = ${CHORDS[c].jp}`;
+  $("sub").innerHTML=CHORDS[c].tip+"。光っている鍵盤をタップして音をたしかめよう。";
+  chordSound(c);
+}
+
+function togglePick(k,el){
+  if(picked.has(k)){picked.delete(k);el.classList.remove("lit");}
+  else{if(picked.size>=3)return;picked.add(k);el.classList.add("lit");}
+}
+
+function newQuiz(){
+  picked.clear(); clearKeys();
+  const opts=["C","F","G"];
+  quizTarget=opts[Math.floor(Math.random()*opts.length)];
+  $("msg").innerHTML=`<em>${quizTarget}</em> のばしょは？`;
+  $("sub").textContent="鍵盤を3つえらんでね";
+  $("checkBtn").classList.remove("hidden");
+  $("nextBtn").classList.add("hidden");
+}
+
+function startProg(){
+  progIdx=0; clearKeys(); picked.clear();
+  const s=$("slots"); s.innerHTML="";
+  progSeq.forEach((c,i)=>{
+    const d=document.createElement("div");
+    d.className="slot"+(i===0?" now":"");
+    d.textContent=c;
+    s.appendChild(d);
+  });
+  showProgStep();
+}
+function showProgStep(){
+  const c=progSeq[progIdx];
+  picked.clear();clearKeys();lightChord(c);
+  $("msg").innerHTML=`いま: <em>${c}</em>`;
+  $("sub").textContent=CHORDS[c].jp+" を鍵盤でひいてみよう";
+  $("checkBtn").classList.remove("hidden");
+  $("nextBtn").classList.add("hidden");
+  [...$("slots").children].forEach((el,i)=>el.classList.toggle("now",i===progIdx));
+}
+function nextProg(){
+  progIdx++;
+  if(progIdx>=progSeq.length){
+    $("msg").innerHTML="🎉 さいごまでひけた！";
+    $("sub").textContent="C→F→G→C コンプリート";
+    $("checkBtn").classList.add("hidden");
+    $("nextBtn").classList.add("hidden");
+    [...$("slots").children].forEach(el=>el.classList.add("done"));
+    return;
+  }
+  showProgStep();
+}
+
+$("checkBtn").onclick=()=>{
+  ensureCtx();
+  if(mode==="quiz"){
+    if(picked.size!==3){$("sub").textContent="3つえらんでから押してね";return;}
+    const ans=new Set(CHORDS[quizTarget].keys);
+    const ok=[...picked].every(k=>ans.has(k));
+    if(ok){
+      score+=10;$("score").textContent=score;
+      picked.forEach(k=>{wkEls[k].classList.remove("lit");wkEls[k].classList.add("good")});
+      $("msg").innerHTML=`🎉 せいかい！ <em>${quizTarget}</em>`;
+      $("sub").textContent=CHORDS[quizTarget].jp;
+      chordSound(quizTarget);
+    }else{
+      picked.forEach(k=>{wkEls[k].classList.remove("lit");if(!ans.has(k))wkEls[k].classList.add("bad")});
+      ans.forEach(k=>wkEls[k].classList.add("good"));
+      $("msg").innerHTML=`ざんねん… <em>${quizTarget}</em> は緑のばしょ`;
+      $("sub").textContent=CHORDS[quizTarget].jp+"。音をきいて確認しよう";
+      chordSound(quizTarget,0.3);
+    }
+    $("checkBtn").classList.add("hidden");
+    $("nextBtn").classList.remove("hidden");
+  }
+  if(mode==="prog"){
+    const c=progSeq[progIdx];
+    const ans=new Set(CHORDS[c].keys);
+    const ok=picked.size===3&&[...picked].every(k=>ans.has(k));
+    if(ok){
+      score+=10;$("score").textContent=score;
+      picked.forEach(k=>wkEls[k].classList.add("good"));
+      $("msg").innerHTML=`🎉 せいかい！ <em>${c}</em>`;
+      chordSound(c);
+      [...$("slots").children][progIdx].classList.add("done");
+      $("checkBtn").classList.add("hidden");
+      $("nextBtn").classList.remove("hidden");
+    }else{
+      $("sub").textContent="もう一度、光っている場所をタップしてみよう";
+    }
+  }
+};
+$("nextBtn").onclick=()=>{ if(mode==="quiz")newQuiz(); else nextProg(); };
+$("hearBtn").onclick=()=>{
+  ensureCtx();
+  if(mode==="quiz")chordSound(quizTarget);
+  if(mode==="prog")chordSound(progSeq[progIdx]);
+};
+
+switchMode();
+</script>
+</body>
+</html>
