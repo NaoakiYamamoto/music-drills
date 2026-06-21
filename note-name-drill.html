@@ -17,11 +17,14 @@ body{
 }
 .app{width:100%;max-width:430px;padding:16px 14px 24px;display:flex;flex-direction:column;gap:12px}
 
-header{display:flex;justify-content:space-between;align-items:baseline}
+header{display:flex;justify-content:space-between;align-items:center}
 h1{font-size:18px;font-weight:800;letter-spacing:.04em}
 h1 span{color:var(--gold)}
+.right{display:flex;align-items:center;gap:8px}
 .stats{font-size:13px;color:var(--dim)}
 .stats b{color:var(--cream)}
+.langbtn{background:var(--panel);color:var(--teal);border:2px solid var(--panel2);border-radius:10px;
+  padding:5px 10px;font-size:11px;font-weight:800;cursor:pointer;font-family:inherit}
 
 .tabs{display:flex;gap:8px}
 .tab{flex:1;background:var(--panel);color:var(--dim);border-radius:12px;padding:10px 2px;
@@ -69,18 +72,21 @@ footer b{color:var(--gold)}
 <body>
 <div class="app">
   <header>
-    <h1>おとのなまえ<span>ドリル</span></h1>
-    <div class="stats">🔥 <b id="streak">0</b> ⭐ <b id="score">0</b></div>
+    <h1 id="h1"></h1>
+    <div class="right">
+      <div class="stats">🔥 <b id="streak">0</b> ⭐ <b id="score">0</b></div>
+      <button class="langbtn" id="langBtn">EN</button>
+    </div>
   </header>
 
   <div class="tabs">
-    <button class="tab on" data-m="e2j">C → ドレミ</button>
-    <button class="tab" data-m="j2e">ドレミ → C</button>
-    <button class="tab" data-m="yomi">よみかた</button>
+    <button class="tab on" data-m="e2j"></button>
+    <button class="tab" data-m="j2e"></button>
+    <button class="tab" data-m="yomi"></button>
   </div>
 
   <div class="sheet" id="sheet"></div>
-  <div class="sheet-toggle" id="sheetToggle">対応表をかくす(腕だめし)</div>
+  <div class="sheet-toggle" id="sheetToggle"></div>
 
   <div class="bar"><i id="bar"></i></div>
 
@@ -93,7 +99,7 @@ footer b{color:var(--gold)}
   <div class="pad" id="pad"></div>
   <div class="fb" id="fb"></div>
 
-  <footer>おぼえ方: <b>ド=C</b> から ABC順にすすむよ(C D E F G A B)。<br>AはCじゃなくて「ラ」から始まるのが歴史のなごり。</footer>
+  <footer id="foot"></footer>
 </div>
 
 <script>
@@ -107,6 +113,31 @@ const NOTES=[
   {jp:"シ",en:"B",yomi:"ビー",f:493.88},
 ];
 
+const T={
+  ja:{
+    title:'おとのなまえ<span>ドリル</span>',
+    tabs:{e2j:"C → ドレミ", j2e:"ドレミ → C", yomi:"よみかた"},
+    sheetShow:"対応表をみる",
+    sheetHide:"対応表をかくす(腕だめし)",
+    q:{e2j:"このおとは ドレミ でいうと？", j2e:"このおとは えいご でいうと？", yomi:"この文字、なんてよむ？"},
+    correct:(c)=>`🎉 せいかい！ <b>${c.en}</b> = ${c.jp}(${c.yomi})`,
+    wrong:(c)=>`正解は <b>${c.en} = ${c.jp}</b>(${c.yomi})。音をきいておぼえよう`,
+    footer:'おぼえ方: <b>ド=C</b> から ABC順にすすむよ(C D E F G A B)。<br>AはCじゃなくて「ラ」から始まるのが歴史のなごり。',
+    langBtn:"EN"
+  },
+  en:{
+    title:'Note Name<span>Drill</span>',
+    tabs:{e2j:"C → Do-Re-Mi", j2e:"Do-Re-Mi → C", yomi:"Pronunciation"},
+    sheetShow:"Show chart",
+    sheetHide:"Hide chart (test yourself)",
+    q:{e2j:"What is this note in Do-Re-Mi?", j2e:"What is this note in English?", yomi:"How do you pronounce this letter?"},
+    correct:(c)=>`🎉 Correct! <b>${c.en}</b> = ${c.jp} (${c.yomi})`,
+    wrong:(c)=>`Answer: <b>${c.en} = ${c.jp}</b> (${c.yomi}). Listen and remember the sound.`,
+    footer:'Tip: <b>Do = C</b>, then alphabetical order (C D E F G A B).<br>A starts on "La" instead of "Do" — a historical quirk.',
+    langBtn:"日本語"
+  }
+};
+
 let ctx;
 function beep(f,dur=0.5){
   if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
@@ -119,7 +150,7 @@ function beep(f,dur=0.5){
 }
 
 const $=id=>document.getElementById(id);
-let mode="e2j",score=0,streak=0,cur=null,answered=false;
+let lang="ja",mode="e2j",score=0,streak=0,cur=null,answered=false;
 
 // cheat sheet
 const sheet=$("sheet");
@@ -129,9 +160,25 @@ NOTES.forEach(n=>{
   d.onclick=()=>beep(n.f);
   sheet.appendChild(d);
 });
+
+function applyLangStatic(){
+  const t=T[lang];
+  $("h1").innerHTML=t.title;
+  document.querySelectorAll(".tab").forEach(b=>b.textContent=t.tabs[b.dataset.m]);
+  $("sheetToggle").textContent=sheet.classList.contains("hide")?t.sheetShow:t.sheetHide;
+  $("foot").innerHTML=t.footer;
+  $("langBtn").textContent=t.langBtn;
+}
+
 $("sheetToggle").onclick=()=>{
   sheet.classList.toggle("hide");
-  $("sheetToggle").textContent=sheet.classList.contains("hide")?"対応表をみる":"対応表をかくす(腕だめし)";
+  $("sheetToggle").textContent=sheet.classList.contains("hide")?T[lang].sheetShow:T[lang].sheetHide;
+};
+
+$("langBtn").onclick=()=>{
+  lang=lang==="ja"?"en":"ja";
+  applyLangStatic();
+  next();
 };
 
 document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
@@ -147,18 +194,17 @@ function next(){
   const pad=$("pad");pad.innerHTML="";
   $("yomiHint").textContent="";
 
+  $("q").textContent=T[lang].q[mode];
+
   if(mode==="e2j"){
-    $("q").textContent="このおとは ドレミ でいうと？";
     $("target").textContent=cur.en;$("target").classList.remove("jpfont");
     shuffle([...NOTES]).forEach(n=>addKey(pad,n.jp,n,true));
   }
   if(mode==="j2e"){
-    $("q").textContent="このおとは えいご でいうと？";
     $("target").textContent=cur.jp;$("target").classList.add("jpfont");
     shuffle([...NOTES]).forEach(n=>addKey(pad,n.en,n,false));
   }
   if(mode==="yomi"){
-    $("q").textContent="この文字、なんてよむ？";
     $("target").textContent=cur.en;$("target").classList.remove("jpfont");
     shuffle([...NOTES]).forEach(n=>addKey(pad,n.yomi,n,true));
   }
@@ -179,11 +225,11 @@ function answer(note,btn){
   if(ok){
     btn.classList.add("correct");
     streak++;score+=10+streak;
-    $("fb").innerHTML=`🎉 せいかい！ <b>${cur.en}</b> = ${cur.jp}(${cur.yomi})`;
+    $("fb").innerHTML=T[lang].correct(cur);
     beep(cur.f);
   }else{
     btn.classList.add("wrong");streak=0;
-    $("fb").innerHTML=`正解は <b>${cur.en} = ${cur.jp}</b>(${cur.yomi})。音をきいておぼえよう`;
+    $("fb").innerHTML=T[lang].wrong(cur);
     beep(cur.f);
   }
   $("score").textContent=score;$("streak").textContent=streak;
@@ -191,6 +237,7 @@ function answer(note,btn){
   setTimeout(next,1400);
 }
 
+applyLangStatic();
 next();
 </script>
 </body>
